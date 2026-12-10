@@ -175,12 +175,7 @@ class SeniChatApp:
         self.messages_window = self.canvas.create_window(
             (0, 0), window=self.messages_frame, anchor="nw"
         )
-        self.messages_frame.bind(
-            "<Configure>",
-            lambda _event: self.canvas.configure(
-                scrollregion=self.canvas.bbox("all")
-            ),
-        )
+        self.messages_frame.bind("<Configure>", self._on_messages_configure)
         self.canvas.bind(
             "<Configure>",
             lambda event: self.canvas.itemconfigure(
@@ -347,6 +342,15 @@ class SeniChatApp:
             self.welcome.destroy()
             self.welcome = None
 
+    def _on_messages_configure(self, _event=None):
+        """Update the scroll area after messages resize, then follow the newest one."""
+        self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        self.canvas.after_idle(self._scroll_to_bottom)
+
+    def _scroll_to_bottom(self):
+        """Show the newest message after Tkinter has finished laying it out."""
+        self.canvas.yview_moveto(1.0)
+
     def add_message(self, speaker, text, is_user=False):
         """Add one message bubble and scroll down to the newest message."""
         self._remove_welcome()
@@ -378,7 +382,7 @@ class SeniChatApp:
             wraplength=max(300, self.canvas.winfo_width() - 390),
         )
         message_label.pack(anchor="w")
-        self.root.after_idle(lambda: self.canvas.yview_moveto(1.0))
+        self.root.after(50, self._scroll_to_bottom)
 
     def send_message(self, event=None):
         """Display the user's message and request a reply without freezing the UI."""
