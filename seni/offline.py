@@ -86,6 +86,7 @@ def is_connectivity_question(message):
         "internet connection",
         "do you have internet",
         "groq online",
+        "Seni online",
     ))
 
 
