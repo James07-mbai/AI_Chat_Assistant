@@ -60,6 +60,9 @@ class SeniChatApp:
 
         self._build_sidebar()
         self._build_chat_area()
+        self.root.bind_all("<MouseWheel>", self._on_mousewheel)
+        self.root.bind_all("<Button-4>", self._on_mousewheel)
+        self.root.bind_all("<Button-5>", self._on_mousewheel)
         self.show_welcome()
         self.root.after(100, self.check_for_response)
 
@@ -403,16 +406,41 @@ class SeniChatApp:
             self.welcome = None
 
     def _on_messages_configure(self, _event=None):
-        """Update the scroll area after messages resize, then follow the newest one."""
+        """Update the scroll area when the conversation changes size."""
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
-        self.canvas.after_idle(self._scroll_to_bottom)
 
     def _scroll_to_bottom(self):
         """Show the newest message after Tkinter has finished laying it out."""
         self.canvas.yview_moveto(1.0)
 
+    def _on_mousewheel(self, event):
+        """Scroll whichever chat canvas is under the mouse pointer."""
+        widget = event.widget
+        target_canvas = None
+        while widget is not None:
+            if widget is self.canvas or widget is self.history_canvas:
+                target_canvas = widget
+                break
+            widget = getattr(widget, "master", None)
+
+        if target_canvas is None:
+            return
+        if getattr(event, "num", None) == 4:
+            units = -3
+        elif getattr(event, "num", None) == 5:
+            units = 3
+        else:
+            delta = getattr(event, "delta", 0)
+            units = -int(delta / 120) if delta else 0
+            if delta and units == 0:
+                units = -1 if delta > 0 else 1
+        if units:
+            target_canvas.yview_scroll(units, "units")
+            return "break"
+
     def add_message(self, speaker, text, is_user=False):
         """Add one message bubble and scroll down to the newest message."""
+        follow_new_message = self.canvas.yview()[1] >= 0.98
         self._remove_welcome()
         row = tk.Frame(self.messages_frame, bg=BG)
         row.pack(fill=tk.X, pady=9, padx=10)
@@ -442,7 +470,8 @@ class SeniChatApp:
             wraplength=max(300, self.canvas.winfo_width() - 390),
         )
         message_label.pack(anchor="w")
-        self.root.after(50, self._scroll_to_bottom)
+        if follow_new_message:
+            self.root.after(50, self._scroll_to_bottom)
 
     def send_message(self, event=None):
         """Display the user's message and request a reply without freezing the UI."""
@@ -668,6 +697,7 @@ class SeniChatApp:
             for message in self.history:
                 is_user = message.get("role") == "user"
                 self.add_message("You" if is_user else "Seni", message.get("content", ""), is_user)
+            self.root.after_idle(self._scroll_to_bottom)
         else:
             self.show_welcome()
         self.refresh_history_list()
