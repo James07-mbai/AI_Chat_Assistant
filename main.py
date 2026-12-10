@@ -1,8 +1,11 @@
 ﻿# Queue passes replies safely from the background thread to the Tkinter window.
+import json
 import math
 import queue
 import threading
 import tkinter as tk
+import uuid
+from pathlib import Path
 from tkinter import ttk
 
 from seni.offline import get_offline_response, is_connectivity_question
@@ -48,6 +51,9 @@ class SeniChatApp:
         self.root.configure(bg=BG)
 
         self.history = []
+        self.conversations_file = Path(__file__).with_name("chat_history.json")
+        self.conversations = self.load_conversations()
+        self.active_conversation_id = None
         self.responses = queue.Queue()
         self.user_name = "friend"
         self.welcome = None
@@ -108,6 +114,44 @@ class SeniChatApp:
             bg=SIDEBAR,
             anchor="nw",
         ).pack(fill=tk.X, padx=22)
+
+        tk.Label(
+            self.sidebar,
+            text="RECENT CHATS",
+            font=("Segoe UI", 8, "bold"),
+            fg=MUTED,
+            bg=SIDEBAR,
+            anchor="w",
+        ).pack(fill=tk.X, padx=22, pady=(24, 8))
+
+        history_wrap = tk.Frame(self.sidebar, bg=SIDEBAR)
+        history_wrap.pack(fill=tk.BOTH, expand=True, padx=10, pady=(0, 10))
+        self.history_canvas = tk.Canvas(
+            history_wrap, bg=SIDEBAR, highlightthickness=0, borderwidth=0
+        )
+        history_scrollbar = ttk.Scrollbar(
+            history_wrap, orient="vertical", command=self.history_canvas.yview
+        )
+        self.history_canvas.configure(yscrollcommand=history_scrollbar.set)
+        history_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+        self.history_canvas.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+        self.history_list = tk.Frame(self.history_canvas, bg=SIDEBAR)
+        self.history_list_window = self.history_canvas.create_window(
+            (0, 0), window=self.history_list, anchor="nw"
+        )
+        self.history_list.bind(
+            "<Configure>",
+            lambda _event: self.history_canvas.configure(
+                scrollregion=self.history_canvas.bbox("all")
+            ),
+        )
+        self.history_canvas.bind(
+            "<Configure>",
+            lambda event: self.history_canvas.itemconfigure(
+                self.history_list_window, width=event.width
+            ),
+        )
+        self.refresh_history_list()
 
         footer = tk.Frame(self.sidebar, bg=SIDEBAR)
         footer.pack(side=tk.BOTTOM, fill=tk.X, padx=18, pady=18)
@@ -394,8 +438,10 @@ class SeniChatApp:
 
         self.message_entry.delete(0, tk.END)
         self.message_entry.configure(fg="#000000")
+        self.ensure_active_conversation(message)
         self.add_message("You", message, is_user=True)
         self.history.append({"role": "user", "content": message})
+        self.save_conversations()
         self.set_send_enabled(False)
         self.new_chat_button.configure(state=tk.DISABLED)
         self.message_entry.configure(state=tk.DISABLED)
@@ -428,6 +474,7 @@ class SeniChatApp:
             pass
         else:
             self.history.append({"role": "assistant", "content": answer})
+            self.save_conversations()
             self.add_message("Seni", answer)
             if error:
                 self.status.configure(text="Groq unavailable; showing a local reply.")
@@ -451,14 +498,123 @@ class SeniChatApp:
 
     def clear_chat(self):
         """Start a fresh conversation while keeping the app window open."""
+        self.active_conversation_id = None
         self.history.clear()
         for child in self.messages_frame.winfo_children():
             child.destroy()
         self.welcome = None
         self.show_welcome()
+        self.refresh_history_list()
         self.status.configure(text="Ready")
         self.message_entry.configure(state=tk.NORMAL)
         self.message_entry.focus_set()
+
+    def load_conversations(self):
+        """Load saved chats from the local JSON history file."""
+        try:
+            with self.conversations_file.open("r", encoding="utf-8") as file:
+                conversations = json.load(file)
+        except (OSError, json.JSONDecodeError):
+            return []
+        if not isinstance(conversations, list):
+            return []
+        return [
+            conversation
+            for conversation in conversations
+            if isinstance(conversation, dict)
+            and isinstance(conversation.get("id"), str)
+            and isinstance(conversation.get("messages"), list)
+        ]
+
+    def save_conversations(self):
+        """Persist saved chats so they are available after Seni restarts."""
+        try:
+            if self.active_conversation_id is not None:
+                active = next(
+                    (
+                        item for item in self.conversations
+                        if item["id"] == self.active_conversation_id
+                    ),
+                    None,
+                )
+                if active is not None:
+                    active["messages"] = [dict(message) for message in self.history]
+            with self.conversations_file.open("w", encoding="utf-8") as file:
+                json.dump(self.conversations, file, ensure_ascii=False, indent=2)
+        except OSError as error:
+            self.status.configure(text=f"Couldn't save chat history: {error}")
+
+    def ensure_active_conversation(self, first_message):
+        """Create and list a conversation when the user starts a fresh chat."""
+        if self.active_conversation_id is not None:
+            return
+        conversation = {
+            "id": str(uuid.uuid4()),
+            "title": first_message[:36] + ("…" if len(first_message) > 36 else ""),
+            "messages": [],
+        }
+        self.conversations.insert(0, conversation)
+        self.active_conversation_id = conversation["id"]
+        self.refresh_history_list()
+
+    def refresh_history_list(self):
+        """Redraw the recent-chat buttons in the sidebar."""
+        for child in self.history_list.winfo_children():
+            child.destroy()
+        if not self.conversations:
+            tk.Label(
+                self.history_list,
+                text="Your chats will appear here",
+                font=("Segoe UI", 9),
+                fg=MUTED,
+                bg=SIDEBAR,
+                anchor="w",
+                wraplength=190,
+            ).pack(fill=tk.X, padx=10, pady=6)
+            return
+        for conversation in self.conversations:
+            is_active = conversation["id"] == self.active_conversation_id
+            button = tk.Button(
+                self.history_list,
+                text=conversation.get("title") or "Untitled chat",
+                command=lambda selected=conversation["id"]: self.open_conversation(selected),
+                anchor="w",
+                justify=tk.LEFT,
+                wraplength=190,
+                font=("Segoe UI", 9),
+                fg=TEXT,
+                bg="#e2e7fa" if is_active else SIDEBAR,
+                activebackground="#e2e7fa",
+                relief=tk.FLAT,
+                padx=10,
+                pady=8,
+                cursor="hand2",
+            )
+            button.pack(fill=tk.X, padx=2, pady=2)
+
+    def open_conversation(self, conversation_id):
+        """Show a saved conversation and restore it as the active model context."""
+        if not self.send_enabled:
+            return
+        conversation = next(
+            (item for item in self.conversations if item["id"] == conversation_id),
+            None,
+        )
+        if conversation is None:
+            return
+        self.active_conversation_id = conversation_id
+        self.history = [dict(message) for message in conversation["messages"]]
+        for child in self.messages_frame.winfo_children():
+            child.destroy()
+        self.welcome = None
+        if self.history:
+            for message in self.history:
+                is_user = message.get("role") == "user"
+                self.add_message("You" if is_user else "Seni", message.get("content", ""), is_user)
+        else:
+            self.show_welcome()
+        self.refresh_history_list()
+        self.status.configure(text="Ready")
 
 
 if __name__ == "__main__":

@@ -50,7 +50,7 @@ GREETINGS = [
     "Hello {name}! I'm here. What's on your mind?",
     "Hey {name}, how's your day going so far?",
     "Hi {name}! Want to talk, brainstorm, or work on something together?"
-    "HI {name)! I'm OFFLINE Assistant!}",
+    "HI {name}! I'm OFFLINE Assistant!}",
 ]
 
 IDEAS = [
@@ -112,10 +112,10 @@ def get_offline_response(message, name="friend"):
         return "I'm Seni, your personal AI assistant. I can chat, brainstorm, and help you think through things."
     if _contains_phrase(message, ("your name", "are you online or offline","are you offline or online")):
         return "I am an OFFLINE Assistant." 
-    if _contains_phrase(message, ("are you offline")):
-        return " Yes I'm OFFLINE!"
-    if _contains_phrase(message, ("are you online")):
-        return "NO! I'm not online I'm OFFLINE!"
+    #if _contains_phrase(message, ("are you offline")):
+     #   return " Yes I'm OFFLINE!"
+   # if _contains_phrase(message, ("are you online")):
+    #    return "NO! I'm not online I'm OFFLINE!"
     
     if _contains_phrase(message, ("how are you",)):
         return "I'm here and ready to help. How are you doing?"
