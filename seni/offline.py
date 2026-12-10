@@ -112,12 +112,10 @@ def get_offline_response(message, name="friend"):
         return "I'm Seni, your personal AI assistant. I can chat, brainstorm, and help you think through things."
     if _contains_phrase(message, ("your name", "are you online or offline","are you offline or online")):
         return "I am an OFFLINE Assistant." 
-    elif _contains_phrase(message, ("are you offline")):
+    if _contains_phrase(message, ("are you offline")):
         return " Yes I'm OFFLINE!"
-    elif _contains_phrase(message, ("are you online")):
+    if _contains_phrase(message, ("are you online")):
         return "NO! I'm not online I'm OFFLINE!"
-    else:
-        return 1
     
     if _contains_phrase(message, ("how are you",)):
         return "I'm here and ready to help. How are you doing?"
