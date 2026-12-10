@@ -1,0 +1,6 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.vscode/
+snake game/snake_high_score.txt
