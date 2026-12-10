@@ -6,7 +6,7 @@ import threading
 import tkinter as tk
 import uuid
 from pathlib import Path
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from seni.offline import get_offline_response, is_connectivity_question
 from seni.online import reply
@@ -152,6 +152,22 @@ class SeniChatApp:
             ),
         )
         self.refresh_history_list()
+
+        self.clear_all_button = tk.Button(
+            self.sidebar,
+            text="Clear all chats",
+            command=self.clear_all_chats,
+            anchor="w",
+            font=("Segoe UI", 9),
+            fg=MUTED,
+            bg=SIDEBAR,
+            activebackground="#f5dede",
+            relief=tk.FLAT,
+            padx=10,
+            pady=8,
+            cursor="hand2",
+        )
+        self.clear_all_button.pack(fill=tk.X, padx=12, pady=(0, 8))
 
         footer = tk.Frame(self.sidebar, bg=SIDEBAR)
         footer.pack(side=tk.BOTTOM, fill=tk.X, padx=18, pady=18)
@@ -444,6 +460,7 @@ class SeniChatApp:
         self.save_conversations()
         self.set_send_enabled(False)
         self.new_chat_button.configure(state=tk.DISABLED)
+        self.clear_all_button.configure(state=tk.DISABLED)
         self.message_entry.configure(state=tk.DISABLED)
         self.status.configure(text="Seni is thinking...")
 
@@ -482,6 +499,7 @@ class SeniChatApp:
                 self.status.configure(text="Ready")
             self.set_send_enabled(True)
             self.new_chat_button.configure(state=tk.NORMAL)
+            self.clear_all_button.configure(state=tk.NORMAL)
             self.message_entry.configure(state=tk.NORMAL)
             self.message_entry.focus_set()
 
@@ -506,6 +524,30 @@ class SeniChatApp:
         self.show_welcome()
         self.refresh_history_list()
         self.status.configure(text="Ready")
+        self.message_entry.configure(state=tk.NORMAL)
+        self.message_entry.focus_set()
+
+    def clear_all_chats(self):
+        """Delete all saved conversations after the user confirms."""
+        if not self.send_enabled:
+            return
+        if not messagebox.askyesno(
+            "Clear all chats",
+            "Delete all saved chats? This cannot be undone.",
+            parent=self.root,
+        ):
+            return
+
+        self.conversations.clear()
+        self.active_conversation_id = None
+        self.history.clear()
+        for child in self.messages_frame.winfo_children():
+            child.destroy()
+        self.welcome = None
+        self.show_welcome()
+        self.refresh_history_list()
+        self.save_conversations()
+        self.status.configure(text="All chats cleared")
         self.message_entry.configure(state=tk.NORMAL)
         self.message_entry.focus_set()
 
@@ -574,13 +616,15 @@ class SeniChatApp:
             return
         for conversation in self.conversations:
             is_active = conversation["id"] == self.active_conversation_id
+            row = tk.Frame(self.history_list, bg=SIDEBAR)
+            row.pack(fill=tk.X, padx=2, pady=2)
             button = tk.Button(
-                self.history_list,
+                row,
                 text=conversation.get("title") or "Untitled chat",
                 command=lambda selected=conversation["id"]: self.open_conversation(selected),
                 anchor="w",
                 justify=tk.LEFT,
-                wraplength=190,
+                wraplength=145,
                 font=("Segoe UI", 9),
                 fg=TEXT,
                 bg="#e2e7fa" if is_active else SIDEBAR,
@@ -590,7 +634,20 @@ class SeniChatApp:
                 pady=8,
                 cursor="hand2",
             )
-            button.pack(fill=tk.X, padx=2, pady=2)
+            button.pack(side=tk.LEFT, fill=tk.X, expand=True)
+            tk.Button(
+                row,
+                text="×",
+                command=lambda selected=conversation["id"]: self.delete_conversation(selected),
+                font=("Segoe UI", 12),
+                fg=MUTED,
+                bg=SIDEBAR,
+                activebackground="#f5dede",
+                relief=tk.FLAT,
+                padx=8,
+                pady=4,
+                cursor="hand2",
+            ).pack(side=tk.RIGHT, padx=(3, 0))
 
     def open_conversation(self, conversation_id):
         """Show a saved conversation and restore it as the active model context."""
@@ -615,6 +672,38 @@ class SeniChatApp:
             self.show_welcome()
         self.refresh_history_list()
         self.status.configure(text="Ready")
+
+    def delete_conversation(self, conversation_id):
+        """Delete one saved conversation after the user confirms."""
+        if not self.send_enabled:
+            return
+        conversation = next(
+            (item for item in self.conversations if item["id"] == conversation_id),
+            None,
+        )
+        if conversation is None:
+            return
+        title = conversation.get("title") or "this chat"
+        if not messagebox.askyesno(
+            "Delete chat",
+            f'Delete "{title}"? This cannot be undone.',
+            parent=self.root,
+        ):
+            return
+
+        self.conversations.remove(conversation)
+        deleting_active = self.active_conversation_id == conversation_id
+        if deleting_active:
+            self.active_conversation_id = None
+            self.history.clear()
+            for child in self.messages_frame.winfo_children():
+                child.destroy()
+            self.welcome = None
+            self.show_welcome()
+        self.refresh_history_list()
+        self.save_conversations()
+        if deleting_active:
+            self.status.configure(text="Chat deleted")
 
 
 if __name__ == "__main__":
