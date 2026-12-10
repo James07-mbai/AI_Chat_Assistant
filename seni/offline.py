@@ -49,7 +49,8 @@ GREETINGS = [
     "Hi {name}! What would you like to chat about?",
     "Hello {name}! I'm here. What's on your mind?",
     "Hey {name}, how's your day going so far?",
-    "Hi {name}! Want to talk, brainstorm, or work on something together?",
+    "Hi {name}! Want to talk, brainstorm, or work on something together?"
+    "HI {name)! I'm OFFLINE Assistant!}",
 ]
 
 IDEAS = [
@@ -70,6 +71,24 @@ def _contains_phrase(message, phrases):
     return any(re.search(rf"\b{re.escape(phrase)}\b", message) for phrase in phrases)
 
 
+def is_connectivity_question(message):
+    """Identify questions asking whether Seni can reach its online model."""
+    message = message.lower().strip()
+    return _contains_phrase(message, (
+        "are you online",
+        "are you offline",
+        "online or offline",
+        "you're online",
+        "you online",
+        "you offline",
+        "are you connected",
+        "connected to the internet",
+        "internet connection",
+        "do you have internet",
+        "groq online",
+    ))
+
+
 def _varied_reply():
     # 10 acknowledgements x 10 next steps x 12 closings = 1,200 combinations.
     return " ".join((
@@ -82,12 +101,23 @@ def _varied_reply():
 def get_offline_response(message, name="friend"):
     message = message.lower().strip()
 
+    if is_connectivity_question(message):
+        return "I'm offline from Groq right now, so I'm answering with my built-in local replies."
+
     if _contains_phrase(message, ("hello", "hi", "hey")):
         return random.choice(GREETINGS).format(name=name)
 
     if _contains_phrase(message, ("your name", "who are you")):
         return "I'm Seni, your personal AI assistant. I can chat, brainstorm, and help you think through things."
-
+    if _contains_phrase(message, ("your name", "are you online or offline","are you offline or online")):
+        return "I am an OFFLINE Assistant." 
+    elif _contains_phrase(message, ("are you offline")):
+        return " Yes I'm OFFLINE!"
+    elif _contains_phrase(message, ("are you online")):
+        return "NO! I'm not online I'm OFFLINE!"
+    else:
+        return 1
+    
     if _contains_phrase(message, ("how are you",)):
         return "I'm here and ready to help. How are you doing?"
 

@@ -5,7 +5,7 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
-from seni.offline import get_offline_response
+from seni.offline import get_offline_response, is_connectivity_question
 from seni.online import reply
 
 
@@ -65,13 +65,8 @@ class SeniChatApp:
 
         brand = tk.Frame(self.sidebar, bg=SIDEBAR)
         brand.pack(fill=tk.X, padx=22, pady=(24, 28))
-        tk.Label(
-            brand,
-            text="âœ¦",
-            font=("Segoe UI", 22, "bold"),
-            fg=ACCENT,
-            bg=SIDEBAR,
-        ).pack(side=tk.LEFT, padx=(0, 9))
+
+      
         tk.Label(
             brand,
             text="Seni",
@@ -82,7 +77,7 @@ class SeniChatApp:
 
         self.new_chat_button = tk.Button(
             self.sidebar,
-            text="ï¼‹   New chat",
+            text="New chat",
             command=self.clear_chat,
             anchor="w",
             font=("Segoe UI", 10, "bold"),
@@ -265,13 +260,7 @@ class SeniChatApp:
         self.welcome = tk.Frame(self.messages_frame, bg=BG)
         self.welcome.pack(fill=tk.X, pady=(105, 20))
 
-        tk.Label(
-            self.welcome,
-            text="âœ¦",
-            font=("Segoe UI", 32),
-            fg=ACCENT,
-            bg=BG,
-        ).pack()
+       
         tk.Label(
             self.welcome,
             text="Hi, I'm Seni",
@@ -417,8 +406,11 @@ class SeniChatApp:
 
     def get_response(self, message, history):
         """Try Groq in a worker thread; use Seni's local replies if it fails."""
+        asks_about_connection = is_connectivity_question(message)
         try:
             answer = reply(history)
+            if asks_about_connection:
+                answer = "I'm online right now; this reply came through Groq."
             self.responses.put((answer, "Groq", None))
         except Exception as error:
             answer = get_offline_response(message, self.user_name)
